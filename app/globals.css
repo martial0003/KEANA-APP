@@ -1,0 +1,49 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --espresso: #14301f;
+  --espresso-soft: #41594b;
+  --blush: #fbf6ee;
+  --cream-card: #fffefb;
+  --pine: #1b5e3c;
+  --pine-deep: #0f3a24;
+  --gold: #b7893f;
+  --gold-light: #d4af6a;
+  --sage: #6fa98a;
+}
+
+body {
+  background: var(--blush);
+  color: var(--espresso);
+  font-family: var(--font-inter), sans-serif;
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-fraunces), serif;
+}
+
+/* Arch (niche arquée signature Keana) */
+.arch {
+  border-radius: 50% 50% 6px 6px / 22% 22% 6px 6px;
+  overflow: hidden;
+  border: 2px solid var(--gold-light);
+  box-shadow: inset 0 0 0 6px var(--blush),
+    inset 0 0 30px rgba(42, 24, 16, 0.1);
+}
+
+/* Reveal au scroll */
+.reveal {
+  opacity: 0;
+  transform: translateY(20px);
+  transition: opacity 0.7s ease, transform 0.7s ease;
+}
+.reveal.in {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal { opacity: 1; transform: none; transition: none; }
+}
