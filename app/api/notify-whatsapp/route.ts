@@ -28,23 +28,26 @@ export async function POST(req: NextRequest) {
 
     if (!promoId) {
       return NextResponse.json(
-        { ok: false, error: "L'identifiant de promotion (promoId) est requis." },
+        { ok: false, error: "L'identifiant de promotion (promoId) est obligatoire." },
         { status: 400 }
       );
     }
 
-    // Vérification des clés Meta WhatsApp
+    // Vérification des variables d'environnement Meta WhatsApp
     const token = process.env.WHATSAPP_API_TOKEN;
     const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
 
     if (!token || !phoneNumberId) {
       return NextResponse.json(
-        { ok: false, error: "Configuration WhatsApp Cloud API manquante dans les variables d'environnement." },
+        {
+          ok: false,
+          error: "Configuration WhatsApp Cloud API manquante dans les variables d'environnement.",
+        },
         { status: 500 }
       );
     }
 
-    // 1. Récupération de la promotion
+    // 1. Récupération des données de la promotion
     const { data: promo, error: promoErr } = await supabaseAdmin
       .from("promotions")
       .select("*")
@@ -58,7 +61,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 2. Récupération des clientes avec un numéro renseigné
+    // 2. Récupération des clientes inscrites ayant un numéro
     const { data: clients, error: clientsErr } = await supabaseAdmin
       .from("clients")
       .select("whatsapp_number, full_name")
@@ -66,7 +69,7 @@ export async function POST(req: NextRequest) {
 
     if (clientsErr) {
       return NextResponse.json(
-        { ok: false, error: `Erreur base de données : ${clientsErr.message}` },
+        { ok: false, error: `Erreur Supabase : ${clientsErr.message}` },
         { status: 500 }
       );
     }
@@ -75,31 +78,36 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         ok: true,
         sent: 0,
-        message: "Aucune cliente éligible trouvée dans la base.",
+        message: "Aucune cliente éligible dans la base.",
       });
     }
 
-    // 3. Construction du message
+    // 3. Préparation du message
     const emoji = promo.type === "nouveau" ? "🌿" : "🏷️";
     const headerType = promo.type === "nouveau" ? "Nouveauté" : "Promotion";
-    const domain = process.env.NEXT_PUBLIC_SITE_URL || "https://keanabeaute.ci";
-    const cleanLink = promo.cta_link.startsWith("/") ? promo.cta_link : `/${promo.cta_link}`;
+    const domain = process.env.NEXT_PUBLIC_SITE_URL || "https://keana-app.vercel.app";
+    const cleanLink = promo.cta_link?.startsWith("/") ? promo.cta_link : `/${promo.cta_link || ""}`;
 
     const messageBody =
       `${emoji} *Keana Beauté* — ${headerType}\n\n` +
       `*${promo.title}*\n` +
       `${promo.description}\n\n` +
       `👉 ${promo.cta_label} : ${domain}${cleanLink}\n\n` +
-      `_Pour ne plus recevoir ces messages, contactez-nous._`;
+      `_Pour ne plus recevoir ces messages, contactez le salon._`;
 
-    // 4. Envoi groupé via Meta Graph API v19.0
+    // 4. Envoi des messages via l'API Graph Meta
     const endpoint = `https://graph.facebook.com/v19.0/${phoneNumberId}/messages`;
 
     const sendPromises = (clients as Client[]).map(async (client) => {
-      // Nettoyage strict : ne conserve que les chiffres (enlève +, espaces, tirets)
-      const cleanPhone = client.whatsapp_number.replace(/\D/g, "");
+      // Nettoyer tous les caractères non numériques
+      let cleanPhone = client.whatsapp_number.replace(/\D/g, "");
 
-      if (!cleanPhone) return null;
+      // Si le numéro fait 10 chiffres (numéro ivoirien sans indicatif), ajouter 225
+      if (cleanPhone.length === 10) {
+        cleanPhone = `225${cleanPhone}`;
+      }
+
+      if (!cleanPhone) return { success: false, error: "Numéro invalide" };
 
       try {
         const response = await fetch(endpoint, {
@@ -121,19 +129,21 @@ export async function POST(req: NextRequest) {
         });
 
         const resData = await response.json();
-        return response.ok ? { success: true } : { success: false, error: resData };
-      } catch (e) {
-        return { success: false, error: e };
+        return response.ok
+          ? { success: true, data: resData }
+          : { success: false, error: resData };
+      } catch (err) {
+        return { success: false, error: err };
       }
     });
 
     const results = await Promise.allSettled(sendPromises);
 
     const sentCount = results.filter(
-      (r) => r.status === "fulfilled" && r.value?.success === true
+      (r) => r.status === "fulfilled" && r.value.success === true
     ).length;
 
-    // 5. Mise à jour de la date de notification
+    // 5. Mettre à jour l'horodatage d'envoi de la promotion
     await supabaseAdmin
       .from("promotions")
       .update({ notified_at: new Date().toISOString() })
@@ -146,9 +156,12 @@ export async function POST(req: NextRequest) {
       failed: clients.length - sentCount,
     });
   } catch (err: unknown) {
-    console.error("Erreur générale route WhatsApp :", err);
+    console.error("Erreur serveur broadcast WhatsApp :", err);
     return NextResponse.json(
-      { ok: false, error: err instanceof Error ? err.message : "Erreur interne serveur" },
+      {
+        ok: false,
+        error: err instanceof Error ? err.message : "Erreur interne serveur",
+      },
       { status: 500 }
     );
   }
