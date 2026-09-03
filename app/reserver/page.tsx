@@ -38,12 +38,11 @@ function isSalonOpen(dateStr: string) {
 
 function getSlotsForDay(dateStr: string) {
   const day = new Date(dateStr).getDay();
-  // Samedi : jusqu'à 17h00
-  if (day === 6) return ALL_SLOTS.filter((s) => s <= "16:30");
+  if (day === 6) return ALL_SLOTS.filter((s) => s <= "16:30"); // Samedi : jusqu'à 17h00
   return ALL_SLOTS; // Mar-Ven : jusqu'à 19h00
 }
 
-type Step = "service" | "datetime" | "info" | "paiement";
+type Step = "service" | "datetime" | "info" | "recap" | "success";
 
 export default function ReserverPage() {
   const [step, setStep] = useState<Step>("service");
@@ -55,7 +54,7 @@ export default function ReserverPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // Charger les créneaux déjà pris pour la date sélectionnée
+  // Charger les créneaux déjà réservés pour la date sélectionnée
   useEffect(() => {
     if (!selectedDate) return;
     supabase
@@ -68,7 +67,7 @@ export default function ReserverPage() {
       });
   }, [selectedDate]);
 
-  const handlePay = async () => {
+  const handleConfirm = async () => {
     if (!selectedService || !selectedDate || !selectedSlot) return;
     setLoading(true);
     setError("");
@@ -76,8 +75,7 @@ export default function ReserverPage() {
     let num = form.whatsapp_number.replace(/\s/g, "");
     if (!num.startsWith("+")) num = "+225" + num;
 
-    // 1. Créer la réservation en base (statut pending)
-    const { data: resa, error: resaErr } = await supabase
+    const { error: resaErr } = await supabase
       .from("reservations")
       .insert({
         full_name: form.full_name.trim(),
@@ -86,37 +84,22 @@ export default function ReserverPage() {
         service_price: selectedService.price,
         booking_date: selectedDate,
         booking_time: selectedSlot,
-        status: "pending",
+        status: "confirmed",
         payment_status: "pending",
-      })
-      .select()
-      .single();
+      });
 
     if (resaErr) {
       if (resaErr.code === "23505") {
-        setError("Ce créneau vient d'être pris. Choisissez-en un autre.");
+        setError("Ce créneau vient d'être pris. Veuillez en choisir un autre.");
       } else {
-        setError("Erreur lors de la réservation. Réessayez.");
+        setError("Une erreur est survenue lors de l'enregistrement. Réessayez.");
       }
       setLoading(false);
       return;
     }
 
-    // 2. Initier le paiement CinetPay
-    const res = await fetch("/api/payment/initiate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reservationId: resa.id }),
-    });
-    const data = await res.json();
-
-    if (data.payment_url) {
-      // Rediriger vers la page de paiement CinetPay
-      window.location.href = data.payment_url;
-    } else {
-      setError("Erreur de paiement. Réessayez.");
-      setLoading(false);
-    }
+    setLoading(false);
+    setStep("success");
   };
 
   return (
@@ -132,30 +115,33 @@ export default function ReserverPage() {
         </Link>
 
         {/* Indicateur d'étapes */}
-        <div className="flex items-center gap-2 mb-8">
-          {(["service", "datetime", "info", "paiement"] as Step[]).map((s, i) => {
-            const labels = ["Soin", "Date", "Infos", "Paiement"];
-            const done = ["service", "datetime", "info", "paiement"].indexOf(step) > i;
-            const active = step === s;
-            return (
-              <div key={s} className="flex items-center gap-2 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <div
-                    className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold"
-                    style={{
-                      background: done ? "#1B5E3C" : active ? "#14301F" : "#E8E0D5",
-                      color: done || active ? "#FBF6EE" : "#41594B",
-                    }}
-                  >
-                    {done ? "✓" : i + 1}
+        {step !== "success" && (
+          <div className="flex items-center gap-2 mb-8">
+            {(["service", "datetime", "info", "recap"] as const).map((s, i) => {
+              const labels = ["Soin", "Date", "Infos", "Récap"];
+              const stepIndex = ["service", "datetime", "info", "recap"].indexOf(step);
+              const done = stepIndex > i;
+              const active = step === s;
+              return (
+                <div key={s} className="flex items-center gap-2 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <div
+                      className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold"
+                      style={{
+                        background: done ? "#1B5E3C" : active ? "#14301F" : "#E8E0D5",
+                        color: done || active ? "#FBF6EE" : "#41594B",
+                      }}
+                    >
+                      {done ? "✓" : i + 1}
+                    </div>
+                    <span className="text-xs font-medium text-[#41594B] hidden sm:block">{labels[i]}</span>
                   </div>
-                  <span className="text-xs font-medium text-[#41594B] hidden sm:block">{labels[i]}</span>
+                  {i < 3 && <div className="flex-1 h-px" style={{ background: done ? "#1B5E3C" : "#E8E0D5" }} />}
                 </div>
-                {i < 3 && <div className="flex-1 h-px" style={{ background: done ? "#1B5E3C" : "#E8E0D5" }} />}
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
 
         <div className="bg-white rounded-3xl shadow-sm p-8">
 
@@ -236,21 +222,9 @@ export default function ReserverPage() {
                           onClick={() => setSelectedSlot(slot)}
                           className="py-2 rounded-xl text-sm font-medium transition-all"
                           style={{
-                            background: taken
-                              ? "#F0EDE8"
-                              : selected
-                              ? "#14301F"
-                              : "#FBF6EE",
-                            color: taken
-                              ? "#BDBDBD"
-                              : selected
-                              ? "#FBF6EE"
-                              : "#14301F",
-                            border: taken
-                              ? "1px solid #E8E0D5"
-                              : selected
-                              ? "none"
-                              : "1px solid rgba(20,48,31,0.2)",
+                            background: taken ? "#F0EDE8" : selected ? "#14301F" : "#FBF6EE",
+                            color: taken ? "#BDBDBD" : selected ? "#FBF6EE" : "#14301F",
+                            border: taken ? "1px solid #E8E0D5" : selected ? "none" : "1px solid rgba(20,48,31,0.2)",
                             cursor: taken ? "not-allowed" : "pointer",
                             textDecoration: taken ? "line-through" : "none",
                           }}
@@ -279,27 +253,16 @@ export default function ReserverPage() {
           )}
 
           {/* ÉTAPE 3 — Infos personnelles */}
-          {step === "info" && (
+          {step === "info" && selectedService && (
             <>
               <button onClick={() => setStep("datetime")} className="text-sm text-[#41594B] mb-4 flex items-center gap-1">
                 ← Retour
               </button>
               <h1 className="text-2xl text-[#14301F] mb-2" style={{ fontFamily: "var(--font-fraunces)" }}>
-                Vos informations
+                Vos coordonnées
               </h1>
 
-              {/* Récapitulatif */}
-              <div className="rounded-2xl p-4 mb-6 text-sm" style={{ background: "#F0F6F2" }}>
-                <p className="text-[#14301F] font-semibold mb-1">{selectedService?.name}</p>
-                <p className="text-[#41594B]">
-                  📅 {new Date(selectedDate + "T00:00:00").toLocaleDateString("fr-CI", {
-                    weekday: "long", day: "numeric", month: "long", year: "numeric"
-                  })} à {selectedSlot}
-                </p>
-                <p className="font-bold text-[#1B5E3C] mt-1">{formatFCFA(selectedService?.price ?? 0)}</p>
-              </div>
-
-              <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-4 mb-6">
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-wide text-[#41594B] mb-1.5">
                     Prénom &amp; Nom
@@ -327,9 +290,11 @@ export default function ReserverPage() {
                     className="w-full border rounded-xl px-4 py-3 text-sm outline-none"
                     style={{ borderColor: "rgba(20,48,31,0.2)", background: "#FBF6EE" }}
                   />
-                  <p className="text-xs text-[#41594B] mt-1">Vous recevrez la confirmation sur ce numéro.</p>
+                  <p className="text-xs text-[#41594B] mt-1">Vous recevrez les détails de confirmation sur ce numéro.</p>
                 </div>
               </div>
+
+              {error && <p className="text-sm text-red-600 bg-red-50 rounded-xl px-4 py-3 mb-4">{error}</p>}
 
               <button
                 onClick={() => {
@@ -338,77 +303,49 @@ export default function ReserverPage() {
                     return;
                   }
                   setError("");
-                  setStep("paiement");
+                  setStep("recap");
                 }}
-                className="w-full mt-6 py-3.5 rounded-full font-semibold text-sm text-[#14301F]"
+                className="w-full py-3.5 rounded-full font-semibold text-sm text-[#14301F]"
                 style={{ background: "linear-gradient(135deg,#D4AF6A,#B7893F)" }}
               >
-                Continuer vers le paiement →
+                Vérifier le récapitulatif →
               </button>
-              {error && <p className="text-sm text-red-600 mt-3">{error}</p>}
             </>
           )}
 
-          {/* ÉTAPE 4 — Paiement */}
-          {step === "paiement" && selectedService && (
+          {/* ÉTAPE 4 — Confirmation & Récapitulatif */}
+          {step === "recap" && selectedService && (
             <>
               <button onClick={() => setStep("info")} className="text-sm text-[#41594B] mb-4 flex items-center gap-1">
                 ← Retour
               </button>
               <h1 className="text-2xl text-[#14301F] mb-2" style={{ fontFamily: "var(--font-fraunces)" }}>
-                Paiement
+                Récapitulatif
               </h1>
 
-              {/* Récapitulatif final */}
-              <div className="rounded-2xl p-5 mb-6" style={{ background: "#F0F6F2" }}>
-                <p className="text-xs font-semibold uppercase tracking-wide text-[#41594B] mb-3">Récapitulatif</p>
-                <div className="space-y-1.5 text-sm">
-                  <div className="flex justify-between">
-                    <span className="text-[#41594B]">Soin</span>
-                    <span className="font-medium text-[#14301F]">{selectedService.name}</span>
+              <div className="rounded-2xl p-6 mb-6" style={{ background: "#F0F6F2" }}>
+                {[
+                  ["Soin", selectedService.name],
+                  ["Date", new Date(selectedDate + "T00:00:00").toLocaleDateString("fr-CI", { weekday: "long", day: "numeric", month: "long" })],
+                  ["Heure", selectedSlot],
+                  ["Nom", form.full_name],
+                  ["WhatsApp", form.whatsapp_number],
+                  ["Prix", formatFCFA(selectedService.price)],
+                  ["Paiement", "En espèces à l'arrivée 💵"],
+                ].map(([label, value]) => (
+                  <div key={label} className="flex justify-between py-2 text-sm border-b last:border-0" style={{ borderColor: "rgba(20,48,31,0.08)" }}>
+                    <span className="text-[#41594B]">{label}</span>
+                    <span className="font-semibold text-[#14301F] text-right max-w-[55%]">{value}</span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#41594B]">Date</span>
-                    <span className="font-medium text-[#14301F]">
-                      {new Date(selectedDate + "T00:00:00").toLocaleDateString("fr-CI", {
-                        day: "numeric", month: "long"
-                      })} à {selectedSlot}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#41594B]">Nom</span>
-                    <span className="font-medium text-[#14301F]">{form.full_name}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#41594B]">WhatsApp</span>
-                    <span className="font-medium text-[#14301F]">{form.whatsapp_number}</span>
-                  </div>
-                  <div className="border-t mt-2 pt-2 flex justify-between" style={{ borderColor: "rgba(20,48,31,0.1)" }}>
-                    <span className="font-bold text-[#14301F]">Total</span>
-                    <span className="font-bold text-[#1B5E3C] text-base">{formatFCFA(selectedService.price)}</span>
-                  </div>
-                </div>
+                ))}
               </div>
 
-              {/* Moyens de paiement */}
-              <div className="mb-6">
-                <p className="text-xs font-semibold uppercase tracking-wide text-[#41594B] mb-3">
-                  Moyens de paiement acceptés
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {["Orange Money", "Wave", "MTN Money", "Moov Money", "Carte bancaire"].map((m) => (
-                    <span
-                      key={m}
-                      className="text-xs px-3 py-1.5 rounded-full font-medium"
-                      style={{ background: "#FBF6EE", border: "1px solid rgba(20,48,31,0.15)", color: "#41594B" }}
-                    >
-                      {m}
-                    </span>
-                  ))}
-                </div>
-                <p className="text-xs text-[#41594B] mt-2">
-                  Paiement sécurisé via CinetPay 🔒
-                </p>
+              {/* Orange Money / Wave */}
+              <div className="rounded-2xl p-4 mb-6 text-sm" style={{ background: "#FFF8EC", border: "1px solid #D4AF6A" }}>
+                <p className="font-semibold text-[#14301F] mb-1">💳 Paiement mobile accepté</p>
+                <p className="text-[#41594B]">Orange Money · Wave</p>
+                <p className="text-[#41594B] font-semibold mt-1">📞 07 08 11 49 84</p>
+                <p className="text-xs text-[#41594B] mt-1">Envoyez le montant sur ce numéro avant votre rendez-vous.</p>
               </div>
 
               {error && (
@@ -416,15 +353,55 @@ export default function ReserverPage() {
               )}
 
               <button
-                onClick={handlePay}
+                onClick={handleConfirm}
                 disabled={loading}
-                className="w-full py-4 rounded-full font-bold text-sm text-[#14301F] disabled:opacity-60 transition-opacity"
-                style={{ background: "linear-gradient(135deg,#D4AF6A,#B7893F)" }}
+                className="w-full py-4 rounded-full font-bold text-sm text-[#FBF6EE] disabled:opacity-60 transition-opacity"
+                style={{ background: "#14301F" }}
               >
-                {loading ? "Redirection vers le paiement…" : `💳 Payer ${formatFCFA(selectedService.price)}`}
+                {loading ? "Confirmation en cours…" : "✅ Confirmer le rendez-vous"}
               </button>
+
+              <p className="text-xs text-center text-[#41594B] mt-4">
+                Vous recevrez une confirmation sur WhatsApp.
+              </p>
             </>
           )}
+
+          {/* ÉCRAN DE SUCCÈS FINAL */}
+          {step === "success" && (
+            <div className="text-center py-4">
+              <div
+                className="w-16 h-16 rounded-full mx-auto flex items-center justify-center text-3xl mb-4 text-[#FBF6EE]"
+                style={{ background: "#1B5E3C" }}
+              >
+                ✓
+              </div>
+              <h2 className="text-2xl font-bold text-[#14301F] mb-2" style={{ fontFamily: "var(--font-fraunces)" }}>
+                Rendez-vous confirmé !
+              </h2>
+              <p className="text-sm text-[#41594B] mb-6">
+                Merci <strong>{form.full_name}</strong>. Votre rendez-vous pour le soin <strong>{selectedService?.name}</strong> est bien enregistré pour le{" "}
+                <strong>
+                  {new Date(selectedDate + "T00:00:00").toLocaleDateString("fr-CI", {
+                    weekday: "long", day: "numeric", month: "long"
+                  })} à {selectedSlot}
+                </strong>.
+              </p>
+
+              <div className="p-4 rounded-2xl mb-6 text-sm text-[#41594B]" style={{ background: "#F0F6F2" }}>
+                Montant total : <span className="font-bold text-[#1B5E3C]">{formatFCFA(selectedService?.price ?? 0)}</span> (espèces ou Wave/OM)
+              </div>
+
+              <Link
+                href="/"
+                className="inline-block w-full py-3.5 rounded-full font-semibold text-sm text-[#14301F]"
+                style={{ background: "linear-gradient(135deg,#D4AF6A,#B7893F)" }}
+              >
+                Retourner à l'accueil
+              </Link>
+            </div>
+          )}
+
         </div>
       </div>
     </div>
