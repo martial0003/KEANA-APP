@@ -13,7 +13,7 @@ const SERVICES = [
   { name: "Maquillage", price: 5000, duration: 45 },
 ];
 
-// Créneaux disponibles du salon (9h-17h sam, 9h-19h mar-ven)
+// Créneaux disponibles (9h-17h sam, 9h-19h mar-ven)
 const ALL_SLOTS = [
   "09:00", "09:30", "10:00", "10:30", "11:00", "11:30",
   "12:00", "12:30", "13:00", "13:30", "14:00", "14:30",
@@ -27,19 +27,19 @@ function formatFCFA(n: number) {
 
 function getMinDate() {
   const d = new Date();
-  d.setDate(d.getDate() + 1); // Pas de réservation le jour même
+  d.setDate(d.getDate() + 1);
   return d.toISOString().split("T")[0];
 }
 
 function isSalonOpen(dateStr: string) {
-  const day = new Date(dateStr).getDay(); // 0=dim, 1=lun
-  return day !== 0 && day !== 1; // Fermé dim et lun
+  const day = new Date(dateStr).getDay();
+  return day !== 0 && day !== 1; // Fermé dimanche et lundi
 }
 
 function getSlotsForDay(dateStr: string) {
   const day = new Date(dateStr).getDay();
-  if (day === 6) return ALL_SLOTS.filter((s) => s <= "16:30"); // Samedi : jusqu'à 17h00
-  return ALL_SLOTS; // Mar-Ven : jusqu'à 19h00
+  if (day === 6) return ALL_SLOTS.filter((s) => s <= "16:30"); // Samedi jusqu'à 17h00
+  return ALL_SLOTS;
 }
 
 type Step = "service" | "datetime" | "info" | "recap" | "success";
@@ -50,11 +50,11 @@ export default function ReserverPage() {
   const [selectedDate, setSelectedDate] = useState("");
   const [selectedSlot, setSelectedSlot] = useState("");
   const [takenSlots, setTakenSlots] = useState<string[]>([]);
-  const [form, setForm] = useState({ full_name: "", whatsapp_number: "" });
+  const [form, setForm] = useState({ full_name: "", whatsapp_number: "", email: "" });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // Charger les créneaux déjà réservés pour la date sélectionnée
+  // Récupérer les créneaux déjà réservés
   useEffect(() => {
     if (!selectedDate) return;
     supabase
@@ -67,19 +67,33 @@ export default function ReserverPage() {
       });
   }, [selectedDate]);
 
+  // Validation du numéro international
+  const sanitizePhoneNumber = (raw: string) => {
+    let cleaned = raw.trim().replace(/[\s\-\(\)]/g, "");
+    if (!cleaned.startsWith("+")) {
+      // Si 10 chiffres (standard ivoirien sans indicatif), préfixer par +225, sinon conserver
+      if (cleaned.length === 10) {
+        cleaned = "+225" + cleaned;
+      } else {
+        cleaned = "+" + cleaned;
+      }
+    }
+    return cleaned;
+  };
+
   const handleConfirm = async () => {
     if (!selectedService || !selectedDate || !selectedSlot) return;
     setLoading(true);
     setError("");
 
-    let num = form.whatsapp_number.replace(/\s/g, "");
-    if (!num.startsWith("+")) num = "+225" + num;
+    const phoneFormatted = sanitizePhoneNumber(form.whatsapp_number);
 
+    // 1. Insertion en base de données Supabase
     const { error: resaErr } = await supabase
       .from("reservations")
       .insert({
         full_name: form.full_name.trim(),
-        whatsapp_number: num,
+        whatsapp_number: phoneFormatted,
         service_name: selectedService.name,
         service_price: selectedService.price,
         booking_date: selectedDate,
@@ -90,12 +104,31 @@ export default function ReserverPage() {
 
     if (resaErr) {
       if (resaErr.code === "23505") {
-        setError("Ce créneau vient d'être pris. Veuillez en choisir un autre.");
+        setError("Ce créneau vient d'être réservé à l'instant. Veuillez en choisir un autre.");
       } else {
-        setError("Une erreur est survenue lors de l'enregistrement. Réessayez.");
+        setError(`Erreur lors de l'enregistrement : ${resaErr.message || resaErr.code}`);
       }
       setLoading(false);
       return;
+    }
+
+    // 2. Déclenchement de l'e-mail de confirmation
+    try {
+      await fetch("/api/send-confirmation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: form.email.trim(),
+          fullName: form.full_name.trim(),
+          whatsappNumber: phoneFormatted,
+          serviceName: selectedService.name,
+          servicePrice: selectedService.price,
+          bookingDate: selectedDate,
+          bookingSlot: selectedSlot,
+        }),
+      });
+    } catch (mailErr) {
+      console.error("Échec de l'envoi de l'e-mail:", mailErr);
     }
 
     setLoading(false);
@@ -106,7 +139,7 @@ export default function ReserverPage() {
     <div className="min-h-screen py-10 px-4" style={{ background: "#FBF6EE" }}>
       <div className="max-w-xl mx-auto">
 
-        {/* Header */}
+        {/* Logo */}
         <Link href="/" className="flex items-center gap-3 mb-8">
           <img src="/logo.png" alt="Keana Beauté" className="h-10 w-auto" />
           <span className="font-semibold text-[#14301F]" style={{ fontFamily: "var(--font-fraunces)" }}>
@@ -114,7 +147,7 @@ export default function ReserverPage() {
           </span>
         </Link>
 
-        {/* Indicateur d'étapes */}
+        {/* Fil d'Ariane */}
         {step !== "success" && (
           <div className="flex items-center gap-2 mb-8">
             {(["service", "datetime", "info", "recap"] as const).map((s, i) => {
@@ -145,7 +178,7 @@ export default function ReserverPage() {
 
         <div className="bg-white rounded-3xl shadow-sm p-8">
 
-          {/* ÉTAPE 1 — Choisir le soin */}
+          {/* ÉTAPE 1 — Sélection du soin */}
           {step === "service" && (
             <>
               <h1 className="text-2xl text-[#14301F] mb-2" style={{ fontFamily: "var(--font-fraunces)" }}>
@@ -174,7 +207,7 @@ export default function ReserverPage() {
             </>
           )}
 
-          {/* ÉTAPE 2 — Choisir date et créneau */}
+          {/* ÉTAPE 2 — Date et horaire */}
           {step === "datetime" && selectedService && (
             <>
               <button onClick={() => setStep("service")} className="text-sm text-[#41594B] mb-4 flex items-center gap-1">
@@ -201,7 +234,7 @@ export default function ReserverPage() {
                 />
                 {selectedDate && !isSalonOpen(selectedDate) && (
                   <p className="text-sm text-red-500 mt-2">
-                    ❌ Le salon est fermé ce jour (dimanche ou lundi). Choisissez un autre jour.
+                    ❌ Le salon est fermé ce jour (dimanche et lundi). Choisissez une autre date.
                   </p>
                 )}
               </div>
@@ -252,7 +285,7 @@ export default function ReserverPage() {
             </>
           )}
 
-          {/* ÉTAPE 3 — Infos personnelles */}
+          {/* ÉTAPE 3 — Informations personnelles */}
           {step === "info" && selectedService && (
             <>
               <button onClick={() => setStep("datetime")} className="text-sm text-[#41594B] mb-4 flex items-center gap-1">
@@ -277,20 +310,38 @@ export default function ReserverPage() {
                     style={{ borderColor: "rgba(20,48,31,0.2)", background: "#FBF6EE" }}
                   />
                 </div>
+
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-wide text-[#41594B] mb-1.5">
-                    Numéro WhatsApp
+                    Adresse e-mail (pour confirmation)
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="Ex : contact@domaine.com"
+                    value={form.email}
+                    onChange={(e) => setForm({ ...form, email: e.target.value })}
+                    className="w-full border rounded-xl px-4 py-3 text-sm outline-none"
+                    style={{ borderColor: "rgba(20,48,31,0.2)", background: "#FBF6EE" }}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wide text-[#41594B] mb-1.5">
+                    Numéro WhatsApp (avec indicatif pays)
                   </label>
                   <input
                     type="tel"
                     required
-                    placeholder="Ex : 07 08 11 49 84"
+                    placeholder="Ex : +225 07 08 11 49 84 ou +33 6 12 34 56 78"
                     value={form.whatsapp_number}
                     onChange={(e) => setForm({ ...form, whatsapp_number: e.target.value })}
                     className="w-full border rounded-xl px-4 py-3 text-sm outline-none"
                     style={{ borderColor: "rgba(20,48,31,0.2)", background: "#FBF6EE" }}
                   />
-                  <p className="text-xs text-[#41594B] mt-1">Vous recevrez les détails de confirmation sur ce numéro.</p>
+                  <p className="text-xs text-[#41594B] mt-1">
+                    Précisez votre indicatif (+225, +33, +1, etc.) si hors Côte d'Ivoire.
+                  </p>
                 </div>
               </div>
 
@@ -298,8 +349,8 @@ export default function ReserverPage() {
 
               <button
                 onClick={() => {
-                  if (!form.full_name.trim() || !form.whatsapp_number.trim()) {
-                    setError("Veuillez remplir tous les champs.");
+                  if (!form.full_name.trim() || !form.email.trim() || !form.whatsapp_number.trim()) {
+                    setError("Veuillez remplir l'ensemble des coordonnées.");
                     return;
                   }
                   setError("");
@@ -313,7 +364,7 @@ export default function ReserverPage() {
             </>
           )}
 
-          {/* ÉTAPE 4 — Confirmation & Récapitulatif */}
+          {/* ÉTAPE 4 — Récapitulatif */}
           {step === "recap" && selectedService && (
             <>
               <button onClick={() => setStep("info")} className="text-sm text-[#41594B] mb-4 flex items-center gap-1">
@@ -326,21 +377,33 @@ export default function ReserverPage() {
               <div className="rounded-2xl p-6 mb-6" style={{ background: "#F0F6F2" }}>
                 {[
                   ["Soin", selectedService.name],
-                  ["Date", new Date(selectedDate + "T00:00:00").toLocaleDateString("fr-CI", { weekday: "long", day: "numeric", month: "long" })],
+                  [
+                    "Date",
+                    new Date(selectedDate + "T00:00:00").toLocaleDateString("fr-CI", {
+                      weekday: "long",
+                      day: "numeric",
+                      month: "long",
+                    }),
+                  ],
                   ["Heure", selectedSlot],
                   ["Nom", form.full_name],
-                  ["WhatsApp", form.whatsapp_number],
+                  ["E-mail", form.email],
+                  ["WhatsApp", sanitizePhoneNumber(form.whatsapp_number)],
                   ["Prix", formatFCFA(selectedService.price)],
                   ["Paiement", "En espèces à l'arrivée 💵"],
                 ].map(([label, value]) => (
-                  <div key={label} className="flex justify-between py-2 text-sm border-b last:border-0" style={{ borderColor: "rgba(20,48,31,0.08)" }}>
+                  <div
+                    key={label}
+                    className="flex justify-between py-2 text-sm border-b last:border-0"
+                    style={{ borderColor: "rgba(20,48,31,0.08)" }}
+                  >
                     <span className="text-[#41594B]">{label}</span>
                     <span className="font-semibold text-[#14301F] text-right max-w-[55%]">{value}</span>
                   </div>
                 ))}
               </div>
 
-              {/* Orange Money / Wave */}
+              {/* Rappel Wave / Orange Money */}
               <div className="rounded-2xl p-4 mb-6 text-sm" style={{ background: "#FFF8EC", border: "1px solid #D4AF6A" }}>
                 <p className="font-semibold text-[#14301F] mb-1">💳 Paiement mobile accepté</p>
                 <p className="text-[#41594B]">Orange Money · Wave</p>
@@ -362,12 +425,12 @@ export default function ReserverPage() {
               </button>
 
               <p className="text-xs text-center text-[#41594B] mt-4">
-                Vous recevrez une confirmation sur WhatsApp.
+                Une confirmation vous sera adressée par e-mail et sur WhatsApp.
               </p>
             </>
           )}
 
-          {/* ÉCRAN DE SUCCÈS FINAL */}
+          {/* SUCCÈS FINAL */}
           {step === "success" && (
             <div className="text-center py-4">
               <div
@@ -379,17 +442,22 @@ export default function ReserverPage() {
               <h2 className="text-2xl font-bold text-[#14301F] mb-2" style={{ fontFamily: "var(--font-fraunces)" }}>
                 Rendez-vous confirmé !
               </h2>
-              <p className="text-sm text-[#41594B] mb-6">
-                Merci <strong>{form.full_name}</strong>. Votre rendez-vous pour le soin <strong>{selectedService?.name}</strong> est bien enregistré pour le{" "}
+              <p className="text-sm text-[#41594B] mb-4">
+                Merci <strong>{form.full_name}</strong>. Votre rendez-vous pour le soin <strong>{selectedService?.name}</strong> est bien réservé pour le{" "}
                 <strong>
                   {new Date(selectedDate + "T00:00:00").toLocaleDateString("fr-CI", {
-                    weekday: "long", day: "numeric", month: "long"
+                    weekday: "long",
+                    day: "numeric",
+                    month: "long",
                   })} à {selectedSlot}
                 </strong>.
               </p>
+              <p className="text-xs text-[#41594B] mb-6">
+                Un message récapitulatif vient de vous être envoyé à <strong>{form.email}</strong>.
+              </p>
 
               <div className="p-4 rounded-2xl mb-6 text-sm text-[#41594B]" style={{ background: "#F0F6F2" }}>
-                Montant total : <span className="font-bold text-[#1B5E3C]">{formatFCFA(selectedService?.price ?? 0)}</span> (espèces ou Wave/OM)
+                Montant à régler sur place : <span className="font-bold text-[#1B5E3C]">{formatFCFA(selectedService?.price ?? 0)}</span>
               </div>
 
               <Link
