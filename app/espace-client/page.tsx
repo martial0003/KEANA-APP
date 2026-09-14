@@ -5,7 +5,7 @@ import { supabase } from "@/lib/supabase";
 import Link from "next/link";
 
 export default function EspaceClientPage() {
-  const [form, setForm] = useState({ full_name: "", whatsapp_number: "" });
+  const [form, setForm] = useState({ full_name: "", whatsapp_number: "", email: "" });
   const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -14,13 +14,13 @@ export default function EspaceClientPage() {
     setStatus("loading");
     setErrorMsg("");
 
-    // Formatage du numéro CI (+225)
     let num = form.whatsapp_number.replace(/\s/g, "");
     if (!num.startsWith("+")) num = "+225" + num;
 
     const { error } = await supabase.from("clients").insert({
       full_name: form.full_name.trim(),
       whatsapp_number: num,
+      email: form.email.trim().toLowerCase(),
     });
 
     if (error) {
@@ -42,7 +42,7 @@ export default function EspaceClientPage() {
     >
       {/* Logo */}
       <Link href="/" className="flex items-center gap-3 mb-10">
-        <img src="/logo.png" alt="Keana Beauté" className="h-12 w-auto" />
+        <img src="/logo.jpg" alt="Keana Beauté" className="h-12 w-auto" />
         <span
           className="text-xl font-semibold text-[#14301F]"
           style={{ fontFamily: "var(--font-fraunces)" }}
@@ -65,7 +65,7 @@ export default function EspaceClientPage() {
               Vous êtes inscrite !
             </h1>
             <p className="text-[#41594B] text-sm mb-6">
-              Dès qu&apos;une promotion est publiée, vous recevrez un message WhatsApp
+              Dès qu&apos;une promotion est publiée, vous recevrez un email
               en exclusivité.
             </p>
             <Link
@@ -78,9 +78,7 @@ export default function EspaceClientPage() {
           </div>
         ) : (
           <>
-            <span
-              className="text-xs font-semibold tracking-widest uppercase text-[#0F3A24]"
-            >
+            <span className="text-xs font-semibold tracking-widest uppercase text-[#0F3A24]">
               Espace Cliente
             </span>
             <h1
@@ -90,11 +88,12 @@ export default function EspaceClientPage() {
               Recevez nos promos en avant-première
             </h1>
             <p className="text-sm text-[#41594B] mb-8">
-              Inscrivez-vous gratuitement pour être alertée par WhatsApp dès
+              Inscrivez-vous gratuitement pour être alertée par email dès
               qu&apos;une promotion ou une nouveauté est disponible.
             </p>
 
             <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+              {/* Nom */}
               <div>
                 <label className="block text-sm font-medium text-[#14301F] mb-1.5">
                   Votre prénom &amp; nom
@@ -106,29 +105,41 @@ export default function EspaceClientPage() {
                   value={form.full_name}
                   onChange={(e) => setForm({ ...form, full_name: e.target.value })}
                   className="w-full border rounded-xl px-4 py-3 text-sm outline-none focus:ring-2"
-                  style={{
-                    borderColor: "rgba(20,48,31,0.2)",
-                    background: "#FBF6EE",
-                    color: "#14301F",
-                  }}
+                  style={{ borderColor: "rgba(20,48,31,0.2)", background: "#FBF6EE", color: "#14301F" }}
                 />
               </div>
+
+              {/* Email */}
               <div>
                 <label className="block text-sm font-medium text-[#14301F] mb-1.5">
-                  Numéro WhatsApp (Côte d&apos;Ivoire)
+                  Adresse email
+                </label>
+                <input
+                  type="email"
+                  required
+                  placeholder="Ex : adjoua@gmail.com"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  className="w-full border rounded-xl px-4 py-3 text-sm outline-none focus:ring-2"
+                  style={{ borderColor: "rgba(20,48,31,0.2)", background: "#FBF6EE", color: "#14301F" }}
+                />
+                <p className="text-xs text-[#41594B] mt-1">
+                  Les promotions seront envoyées à cette adresse.
+                </p>
+              </div>
+
+              {/* WhatsApp */}
+              <div>
+                <label className="block text-sm font-medium text-[#14301F] mb-1.5">
+                  Numéro WhatsApp (optionnel)
                 </label>
                 <input
                   type="tel"
-                  required
                   placeholder="Ex : 07 08 11 49 84"
                   value={form.whatsapp_number}
                   onChange={(e) => setForm({ ...form, whatsapp_number: e.target.value })}
                   className="w-full border rounded-xl px-4 py-3 text-sm outline-none focus:ring-2"
-                  style={{
-                    borderColor: "rgba(20,48,31,0.2)",
-                    background: "#FBF6EE",
-                    color: "#14301F",
-                  }}
+                  style={{ borderColor: "rgba(20,48,31,0.2)", background: "#FBF6EE", color: "#14301F" }}
                 />
                 <p className="text-xs text-[#41594B] mt-1">
                   L&apos;indicatif +225 sera ajouté automatiquement si absent.
