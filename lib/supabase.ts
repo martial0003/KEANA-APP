@@ -3,8 +3,6 @@ import { createClient } from "@supabase/supabase-js";
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
-// Client unique utilisable à la fois dans les Server Components
-// et dans les composants client ("use client").
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 export type Promotion = {
@@ -25,12 +23,11 @@ export type Reservation = {
   id: string;
   full_name: string;
   whatsapp_number: string;
+  email: string | null;
   service_name: string;
   service_price: number;
   booking_date: string;
   booking_time: string;
-  payment_status: "pending" | "paid" | "failed" | "refunded";
-  payment_transaction_id: string | null;
   status: "pending" | "confirmed" | "cancelled" | "done";
   notes: string | null;
   created_at: string;
@@ -40,5 +37,16 @@ export type Client = {
   id: string;
   full_name: string;
   whatsapp_number: string;
+  email: string | null;
+  created_at: string;
+};
+
+export type Review = {
+  id: string;
+  full_name: string;
+  service_name: string | null;
+  rating: number;
+  comment: string;
+  is_approved: boolean;
   created_at: string;
 };
