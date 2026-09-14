@@ -131,7 +131,7 @@ export default function Dashboard() {
       {/* Topbar */}
       <div style={{ background: "#14301F" }} className="px-8 py-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <img src="/logo.jpg" alt="Keana Beauté" className="h-9 w-auto" />
+          <img src="/logo.png" alt="Keana Beauté" className="h-9 w-auto" />
           <span className="text-[#FBF6EE] font-semibold text-sm">Dashboard Admin</span>
         </div>
         <button onClick={logout} className="text-xs text-[#D4AF6A] hover:underline">Déconnexion</button>

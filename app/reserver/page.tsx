@@ -114,7 +114,7 @@ export default function ReserverPage() {
       <div className="max-w-xl mx-auto">
 
         <Link href="/" className="flex items-center gap-3 mb-8">
-          <img src="/logo.jpg" alt="Keana Beauté" className="h-10 w-auto" />
+          <img src="/logo.png" alt="Keana Beauté" className="h-10 w-auto" />
           <span className="font-semibold text-[#14301F]" style={{ fontFamily: "var(--font-fraunces)" }}>
             Keana <em>Beauté</em>
           </span>

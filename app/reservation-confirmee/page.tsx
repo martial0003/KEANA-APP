@@ -117,7 +117,7 @@ export default function ConfirmationPage() {
     <div className="min-h-screen flex items-center justify-center px-6 py-16" style={{ background: "#FBF6EE" }}>
       <div className="w-full max-w-md bg-white rounded-3xl shadow-sm p-10">
         <Link href="/" className="flex items-center justify-center gap-3 mb-8">
-          <img src="/logo.jpg" alt="Keana Beauté" className="h-10 w-auto" />
+          <img src="/logo.png" alt="Keana Beauté" className="h-10 w-auto" />
         </Link>
         <Suspense fallback={<div className="text-center text-sm text-[#41594B]">Chargement…</div>}>
           <ConfirmationContent />

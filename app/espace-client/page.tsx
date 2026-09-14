@@ -42,7 +42,7 @@ export default function EspaceClientPage() {
     >
       {/* Logo */}
       <Link href="/" className="flex items-center gap-3 mb-10">
-        <img src="/logo.jpg" alt="Keana Beauté" className="h-12 w-auto" />
+        <img src="/logo.png" alt="Keana Beauté" className="h-12 w-auto" />
         <span
           className="text-xl font-semibold text-[#14301F]"
           style={{ fontFamily: "var(--font-fraunces)" }}
