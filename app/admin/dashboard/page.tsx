@@ -471,11 +471,8 @@ export default function Dashboard() {
                           <span
                             className="text-xs font-semibold px-2.5 py-1 rounded-full"
                             style={{
-                              background: r.payment_status === "paid" ? "#E6F0E9" : r.payment_status === "failed" ? "#FDECEA" : "#FEF9EC",
-                              color: r.payment_status === "paid" ? "#1B5E3C" : r.payment_status === "failed" ? "#C62828" : "#A16207",
                             }}
                           >
-                            {r.payment_status === "paid" ? "✅ Payé" : r.payment_status === "failed" ? "❌ Échoué" : "⏳ En attente"}
                           </span>
                         </td>
                         <td className="px-4 py-3">

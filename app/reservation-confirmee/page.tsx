@@ -14,7 +14,6 @@ function ConfirmationContent() {
 
   useEffect(() => {
     if (!id) return;
-    // Attendre 2s que le webhook CinetPay ait confirmé
     const timer = setTimeout(async () => {
       const { data } = await supabase
         .from("reservations")
@@ -23,7 +22,7 @@ function ConfirmationContent() {
         .single();
       setResa(data);
       setLoading(false);
-    }, 2000);
+    }, 1500);
     return () => clearTimeout(timer);
   }, [id]);
 
@@ -31,28 +30,28 @@ function ConfirmationContent() {
     return (
       <div className="text-center py-20">
         <div className="w-10 h-10 border-4 border-[#1B5E3C] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-        <p className="text-[#41594B] text-sm">Vérification du paiement…</p>
+        <p className="text-[#41594B] text-sm">Chargement de votre réservation…</p>
       </div>
     );
   }
 
-  const isPaid = resa?.payment_status === "paid";
+  const isConfirmed = resa?.status === "confirmed";
 
   return (
     <div className="text-center">
-      <div className="text-6xl mb-5">{isPaid ? "🎉" : "⏳"}</div>
+      <div className="text-6xl mb-5">{isConfirmed ? "🎉" : "⏳"}</div>
       <h1
         className="text-3xl text-[#14301F] mb-3"
         style={{ fontFamily: "var(--font-fraunces)" }}
       >
-        {isPaid ? "Réservation confirmée !" : "Paiement en cours…"}
+        {isConfirmed ? "Réservation confirmée !" : "Réservation en cours…"}
       </h1>
 
-      {isPaid && resa ? (
+      {isConfirmed && resa ? (
         <>
           <div className="rounded-2xl p-5 mb-6 text-left text-sm" style={{ background: "#F0F6F2" }}>
             <p className="font-semibold text-[#14301F] mb-3">Détails de votre réservation</p>
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <div className="flex justify-between">
                 <span className="text-[#41594B]">Soin</span>
                 <span className="font-medium text-[#14301F]">{resa.service_name}</span>
@@ -66,26 +65,45 @@ function ConfirmationContent() {
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#41594B]">Montant payé</span>
+                <span className="text-[#41594B]">Montant</span>
                 <span className="font-bold text-[#1B5E3C]">
                   {resa.service_price.toLocaleString("fr-CI")} FCFA
                 </span>
               </div>
+              <div className="flex justify-between">
+                <span className="text-[#41594B]">Paiement</span>
+                <span className="font-medium text-[#14301F]">En espèces à l'arrivée 💵</span>
+              </div>
             </div>
           </div>
+
+          <div className="rounded-2xl p-4 mb-6 text-sm" style={{ background: "#FFF8EC", border: "1px solid #D4AF6A" }}>
+            <p className="font-semibold text-[#14301F] mb-1">💳 Paiement mobile aussi accepté</p>
+            <p className="text-[#41594B]">Orange Money · Wave</p>
+            <p className="font-semibold text-[#14301F] mt-1">📞 07 08 11 49 84</p>
+          </div>
+
           <p className="text-sm text-[#41594B] mb-6">
-            ✅ Un message de confirmation a été envoyé sur votre WhatsApp.
+            ✅ Un email de confirmation a été envoyé à votre adresse.
           </p>
         </>
       ) : (
         <p className="text-sm text-[#41594B] mb-6">
-          Votre paiement est en cours de traitement. Vous recevrez une confirmation par WhatsApp dans quelques instants.
+          Votre réservation est en cours d'enregistrement. Vous recevrez une confirmation par email dans quelques instants.
         </p>
       )}
 
       <Link
+        href="/laisser-un-avis"
+        className="inline-block w-full py-3 rounded-full font-semibold text-sm mb-3"
+        style={{ background: "linear-gradient(135deg,#D4AF6A,#B7893F)", color: "#14301F" }}
+      >
+        ⭐ Laisser un avis
+      </Link>
+
+      <Link
         href="/"
-        className="inline-block px-8 py-3.5 rounded-full font-semibold text-sm text-[#FBF6EE]"
+        className="inline-block w-full py-3 rounded-full font-semibold text-sm text-[#FBF6EE]"
         style={{ background: "#14301F" }}
       >
         ← Retour à l'accueil
@@ -99,7 +117,7 @@ export default function ConfirmationPage() {
     <div className="min-h-screen flex items-center justify-center px-6 py-16" style={{ background: "#FBF6EE" }}>
       <div className="w-full max-w-md bg-white rounded-3xl shadow-sm p-10">
         <Link href="/" className="flex items-center justify-center gap-3 mb-8">
-          <img src="/logo.png" alt="Keana Beauté" className="h-10 w-auto" />
+          <img src="/logo.jpg" alt="Keana Beauté" className="h-10 w-auto" />
         </Link>
         <Suspense fallback={<div className="text-center text-sm text-[#41594B]">Chargement…</div>}>
           <ConfirmationContent />
